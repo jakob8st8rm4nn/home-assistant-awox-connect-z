@@ -16,6 +16,8 @@ jobs:
         uses: hacs/action@main
         with:
           category: integration
+          # This custom repository intentionally ships without brand artwork.
+          ignore: brands
 
   hassfest:
     name: Hassfest validation

@@ -64,22 +64,43 @@ The finalizer's handling of newer OFF requests and effect stops is specified in
 
 ## Hue boundary reporting
 
-| Situation | Observed report |
-|---|---|
-| Static hue `0xFE` or `0xFF` sent | Hue `0x00` in 1911 and advertisements |
-| Hue `0xFD` / saturation `0xFF` after deliberately sent hue `0xFE`/`0xFF` | Hue `0xFE`, including after a new connection; neutral-start controls returned `0xFD` |
-| Raw hue 252 after the normal red/zero endpoint | Raw hue 253 in a sequential conversion comparison |
-| Running Color Cycle, mode `0x07` | Dynamically generated hue `0xFF` on both lamps, without a hue-`0xFF` control during the effect |
+Static hue is reported at its red boundary as follows. In earlier tests, a
+static hue of `0xFE` or `0xFF` was reported as `0x00` in 1911 status and
+advertisements.
 
-These observations show history-dependent and effect-specific behavior, not a
-colorimetric calibration. A symmetric 254/255 conversion comparison found no
-reported-accuracy benefit from changing the existing static 254-position scale.
-Avoiding sent `0xFE`/`0xFF` does not eliminate every one-step boundary shift.
+In a follow-up test, each sequence was run three times on each of two lamps
+(Bluetooth address suffixes B8 and 19). Each lamp was directly connected over
+BLE through an ESPHome proxy. All writes used raw saturation 255 and a 200 ms
+transition. Status was requested after 500 ms and again 1.5 s after the first
+read completed, with no intervening color write. Both reads agreed in all
+30 runs.
 
-The integration preserves received raw values, emits only hue 0–253 and adds no
-special recovery command or delay for these cases. See
-[Value ranges](protocol.md#brightness-hue-and-saturation-ranges) for conversion
-and accepted-field rules. White-mode `0xFF` color bytes are ordinary placeholders.
+| Sent raw hue sequence | Reported final raw hue |
+|---|---:|
+| `253 → 254 → 253` | 254 |
+| `253 → 254 → 252` | 253 |
+| `253 → 0 → 253` | 254 |
+| `253 → 254 → 249` | 250 |
+| `253 → 0 → 252` | 253 |
+
+In these runs, the middle command reported 0 whether the integration test sent
+254 or explicitly sent 0. An explicit write of 254 is therefore not required
+for the subsequent one-step shift. In an earlier randomized run after
+`253 → 254`, 44 of 48 final reports matched the requested value exactly.
+The remaining four were 249 → 250 and 253 → 254 on both lamps. The behavior
+depends on the tested value and sequence. Its cause and its effect on the
+physical light output remain unverified.
+
+Color Cycle can generate raw hue `0xFF` in mode `0x07`. Both lamps reported
+this during the effect without a hue-`0xFF` control. White-mode `0xFF` color
+bytes are ordinary placeholders.
+
+The integration preserves received raw values, emits only hue 0–253 for
+static colors, and adds no special recovery command or delay. Confirmation
+treats `0xFE` and `0x00` as equivalent and allows a circular difference of
+one raw hue step. A symmetric 254/255 conversion comparison found no
+reported-accuracy benefit from changing the existing static 254-position
+scale. See [Value ranges](protocol.md#brightness-hue-and-saturation-ranges).
 
 ## Color Cycle to CCT intermediate status
 
